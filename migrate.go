@@ -15,6 +15,18 @@ import (
 	"time"
 )
 
+const planPrompt = `
+Please write a plan for migrating this project to use Bazel for building and testing (alongside the current  build) in  MIGRATION.md. Write a list of concrete steps that a coding agent could take. Each step should make the minimum changes necessary to achieve its goal. Along with each concrete step, include the Bazel targets that you  expect to build successfully and Bazel test targets you expect to run successfully after the step has been completed. Use bzlmod. Use Bazel 8.3.1. Do not create a WORKSPACE file. The first step should build an actual target in the project, no matter how small. Once you have written the plan to MIGRATION.md, please commit your work with a concise commit message.
+`
+
+const commitPrompt = `
+If the git repo has any uncommitted work, please commit it with a concise message. If some of the dirty or untracked files should be ignored, please add them to .gitignore and commit that with a concise message.
+`
+
+const nextStepPrompt = `
+Please determine where you are in the Bazel migration plan in MIGRATION.md and implement the next step. Run any bazel commands you see fit to check your work. Once you have specific targets working, run ‘bazel query //…’ and ‘bazel build //…’ to valid all targets are visible and will build. Once you are confident in your changes, please commit them with a concise message.
+`
+
 func main() {
 	// Normalize GNU-style --cd for the standard library flag parser.
 	for i, a := range os.Args {
@@ -197,9 +209,9 @@ func randomWord() string {
 
 // Hardcoded map of agent names to CLI args used when invoking commands per agent.
 var agentArgs = map[string][]string{
-	"codex":  {},
-	"claude": {},
-	"gemini": {},
+	"codex":  {"codex", "exec"},
+	"claude": {"claude", "--print"},
+	"gemini": {"gemini", "--prompt"},
 }
 
 // 3- or 4-letter words used as a short random token in the branch name.
