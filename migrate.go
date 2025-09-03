@@ -21,10 +21,27 @@ func main() {
 			os.Args[i] = "-cd"
 		} else if strings.HasPrefix(a, "--cd=") {
 			os.Args[i] = "-cd=" + strings.TrimPrefix(a, "--cd=")
+		} else if a == "--worktree-dir" {
+			os.Args[i] = "-worktree-dir"
+		} else if strings.HasPrefix(a, "--worktree-dir=") {
+			os.Args[i] = "-worktree-dir=" + strings.TrimPrefix(a, "--worktree-dir=")
 		}
 	}
+	home := strings.TrimSpace(os.Getenv("HOME"))
+	if home == "" {
+		if h, err := os.UserHomeDir(); err == nil && h != "" {
+			home = h
+		}
+	}
+	if home == "" {
+		home = "."
+	}
+	defaultWorktree := filepath.Join(home, "worktree")
+
 	cd := flag.String("cd", ".", "working directory to use instead of current directory")
+	worktreeDir := flag.String("worktree-dir", defaultWorktree, "worktree directory")
 	flag.Parse()
+	_ = worktreeDir
 
 	repoDir, err := repoDirName(*cd)
 	if err != nil {
