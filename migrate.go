@@ -107,22 +107,40 @@ func main() {
 		fmt.Println(worktreePath)
 	}
 
-	// Invoke each agent in its worktree: first with planPrompt, then steps cycles of commitPrompt and nextStepPrompt.
+	// Invoke each agent in its worktree in parallel: first with planPrompt, then steps cycles of commitPrompt and nextStepPrompt.
+	var wg sync.WaitGroup
+	errCh := make(chan error, len(names))
+
 	for _, name := range names {
+		name := name
 		args := agentArgs[name]
 		dir := worktrees[name]
 
-		if err := runAgentInDir(name, args, dir, planPrompt); err != nil {
-			os.Exit(1)
-		}
-		for i := 0; i < *steps; i++ {
-			if err := runAgentInDir(name, args, dir, commitPrompt); err != nil {
-				os.Exit(1)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+
+			if err := runAgentInDir(name, args, dir, planPrompt); err != nil {
+				errCh <- fmt.Errorf("%s plan: %w", name, err)
+				return
 			}
-			if err := runAgentInDir(name, args, dir, nextStepPrompt); err != nil {
-				os.Exit(1)
+			for i := 0; i < *steps; i++ {
+				if err := runAgentInDir(name, args, dir, commitPrompt); err != nil {
+					errCh <- fmt.Errorf("%s commit: %w", name, err)
+					return
+				}
+				if err := runAgentInDir(name, args, dir, nextStepPrompt); err != nil {
+					errCh <- fmt.Errorf("%s next: %w", name, err)
+					return
+				}
 			}
-		}
+		}()
+	}
+
+	wg.Wait()
+	close(errCh)
+	if len(errCh) > 0 {
+		os.Exit(1)
 	}
 }
 
