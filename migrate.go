@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"flag"
 	"fmt"
+	"io"
 	"math/big"
 	"os"
 	"os/exec"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -38,6 +40,10 @@ func main() {
 			os.Args[i] = "-worktree-dir"
 		} else if strings.HasPrefix(a, "--worktree-dir=") {
 			os.Args[i] = "-worktree-dir=" + strings.TrimPrefix(a, "--worktree-dir=")
+		} else if a == "--steps" {
+			os.Args[i] = "-steps"
+		} else if strings.HasPrefix(a, "--steps=") {
+			os.Args[i] = "-steps=" + strings.TrimPrefix(a, "--steps=")
 		}
 	}
 	home := strings.TrimSpace(os.Getenv("HOME"))
@@ -53,6 +59,7 @@ func main() {
 
 	cd := flag.String("cd", ".", "working directory to use instead of current directory")
 	worktreeDir := flag.String("worktree-dir", defaultWorktree, "worktree directory")
+	steps := flag.Int("steps", 3, "number of commit/next-step cycles to run per agent")
 	flag.Parse()
 
 	// Ensure absolute base worktree dir and that it exists.
@@ -83,6 +90,8 @@ func main() {
 	}
 	sort.Strings(names)
 
+	worktrees := make(map[string]string, len(names))
+
 	for _, name := range names {
 		word := randomWord()
 		branch := fmt.Sprintf("%s-%s-%s-%s-%s", repoDir, username, timestamp, word, name)
@@ -94,7 +103,26 @@ func main() {
 			fmt.Fprintf(os.Stderr, "git worktree add failed for %s: %v\n%s", branch, err, string(out))
 			os.Exit(1)
 		}
+		worktrees[name] = worktreePath
 		fmt.Println(worktreePath)
+	}
+
+	// Invoke each agent in its worktree: first with planPrompt, then steps cycles of commitPrompt and nextStepPrompt.
+	for _, name := range names {
+		args := agentArgs[name]
+		dir := worktrees[name]
+
+		if err := runAgentInDir(name, args, dir, planPrompt); err != nil {
+			os.Exit(1)
+		}
+		for i := 0; i < *steps; i++ {
+			if err := runAgentInDir(name, args, dir, commitPrompt); err != nil {
+				os.Exit(1)
+			}
+			if err := runAgentInDir(name, args, dir, nextStepPrompt); err != nil {
+				os.Exit(1)
+			}
+		}
 	}
 }
 
