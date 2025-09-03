@@ -235,6 +235,73 @@ func randomWord() string {
 	return words3or4[i.Int64()]
 }
 
+func ts() string {
+	return time.Now().UTC().Format("2006-01-02T15:04:05Z")
+}
+
+func logEvent(agent, msg string) {
+	fmt.Printf("${%s} ${%s} %s\n", ts(), agent, strings.TrimRight(msg, "\n"))
+}
+
+func prefixStream(agent string, r io.Reader) {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		logEvent(agent, scanner.Text())
+	}
+	if err := scanner.Err(); err != nil {
+		logEvent(agent, fmt.Sprintf("stream error: %v", err))
+	}
+}
+
+func runAgentInDir(agent string, args []string, dir string, prompt string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("no command configured for agent %q", agent)
+	}
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Dir = dir
+	cmd.Stdin = strings.NewReader(strings.TrimSpace(prompt) + "\n")
+
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		return err
+	}
+
+	logEvent(agent, fmt.Sprintf("Invoking: %q in %s", strings.Join(args, " "), dir))
+	start := time.Now()
+
+	if err := cmd.Start(); err != nil {
+		logEvent(agent, fmt.Sprintf("Failed to start: %v", err))
+		return err
+	}
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		prefixStream(agent, stdout)
+	}()
+	go func() {
+		defer wg.Done()
+		prefixStream(agent, stderr)
+	}()
+
+	err = cmd.Wait()
+	wg.Wait()
+
+	dur := time.Since(start).Round(time.Millisecond)
+	if err != nil {
+		logEvent(agent, fmt.Sprintf("Completed with error after %s: %v", dur, err))
+		return err
+	}
+	logEvent(agent, fmt.Sprintf("Completed successfully in %s", dur))
+	return nil
+}
+
 // Hardcoded map of agent names to CLI args used when invoking commands per agent.
 var agentArgs = map[string][]string{
 	"codex":  {"codex", "exec"},
