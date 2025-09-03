@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/rand"
+	"flag"
 	"fmt"
 	"math/big"
 	"os"
@@ -13,7 +14,18 @@ import (
 )
 
 func main() {
-	repoDir, err := repoDirName()
+	// Normalize GNU-style --cd for the standard library flag parser.
+	for i, a := range os.Args {
+		if a == "--cd" {
+			os.Args[i] = "-cd"
+		} else if strings.HasPrefix(a, "--cd=") {
+			os.Args[i] = "-cd=" + strings.TrimPrefix(a, "--cd=")
+		}
+	}
+	cd := flag.String("cd", ".", "working directory to use instead of current directory")
+	flag.Parse()
+
+	repoDir, err := repoDirName(*cd)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
@@ -28,9 +40,14 @@ func main() {
 	}
 }
 
-// repoDirName returns the sanitized base directory name of the current git repository.
-func repoDirName() (string, error) {
-	out, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
+	// repoDirName returns the sanitized base directory name of the git repository at workingDir.
+func repoDirName(workingDir string) (string, error) {
+	cmd := exec.Command("git", "rev-parse", "--show-toplevel")
+	if workingDir == "" {
+		workingDir = "."
+	}
+	cmd.Dir = workingDir
+	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("not a git repository (or no git available)")
 	}
