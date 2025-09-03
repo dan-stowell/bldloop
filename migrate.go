@@ -41,7 +41,18 @@ func main() {
 	cd := flag.String("cd", ".", "working directory to use instead of current directory")
 	worktreeDir := flag.String("worktree-dir", defaultWorktree, "worktree directory")
 	flag.Parse()
-	_ = worktreeDir
+
+	// Ensure absolute base worktree dir and that it exists.
+	absWorktreeBase := *worktreeDir
+	if !filepath.IsAbs(absWorktreeBase) {
+		if p, err := filepath.Abs(absWorktreeBase); err == nil {
+			absWorktreeBase = p
+		}
+	}
+	if err := os.MkdirAll(absWorktreeBase, 0755); err != nil {
+		fmt.Fprintf(os.Stderr, "error creating worktree base dir: %v\n", err)
+		os.Exit(1)
+	}
 
 	repoDir, err := repoDirName(*cd)
 	if err != nil {
@@ -54,7 +65,16 @@ func main() {
 
 	for _, name := range agentNames {
 		word := randomWord()
-		fmt.Printf("%s-%s-%s-%s-%s\n", repoDir, username, timestamp, word, name)
+		branch := fmt.Sprintf("%s-%s-%s-%s-%s", repoDir, username, timestamp, word, name)
+		worktreePath := filepath.Join(absWorktreeBase, branch)
+
+		cmd := exec.Command("git", "worktree", "add", "-b", branch, worktreePath)
+		cmd.Dir = *cd
+		if out, err := cmd.CombinedOutput(); err != nil {
+			fmt.Fprintf(os.Stderr, "git worktree add failed for %s: %v\n%s", branch, err, string(out))
+			os.Exit(1)
+		}
+		fmt.Println(worktreePath)
 	}
 }
 
