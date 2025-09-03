@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"crypto/rand"
 	"flag"
 	"fmt"
@@ -88,13 +89,61 @@ func sanitize(s string) string {
 	return str
 }
 
+func isAlphaASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
+			return false
+		}
+	}
+	return true
+}
+
 func randomWord() string {
+	const dictPath = "/usr/share/dict/words"
+
+	f, err := os.Open(dictPath)
+	if err == nil {
+		defer f.Close()
+		scanner := bufio.NewScanner(f)
+		// Allow long lines; dictionary files can contain long entries.
+		scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+
+		var chosen string
+		var seen int64 // number of eligible words seen so far
+
+		for scanner.Scan() {
+			w := strings.TrimSpace(scanner.Text())
+			if len(w) < 3 || len(w) > 4 {
+				continue
+			}
+			if !isAlphaASCII(w) {
+				continue
+			}
+			// Lowercase for consistency.
+			w = strings.ToLower(w)
+
+			seen++
+			// Reservoir sampling: replace chosen with probability 1/seen.
+			r, rerr := rand.Int(rand.Reader, big.NewInt(seen))
+			if rerr != nil {
+				continue
+			}
+			if r.Int64() == 0 {
+				chosen = w
+			}
+		}
+		if err := scanner.Err(); err == nil && chosen != "" {
+			return chosen
+		}
+	}
+
+	// Fallback to built-in list if dictionary could not be read or no eligible words found.
 	n := len(words3or4)
 	if n == 0 {
 		return "rand"
 	}
-	max := big.NewInt(int64(n))
-	i, err := rand.Int(rand.Reader, max)
+	i, err := rand.Int(rand.Reader, big.NewInt(int64(n)))
 	if err != nil {
 		return "rand"
 	}
