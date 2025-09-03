@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -63,7 +64,14 @@ func main() {
 	username := currentUsername()
 	timestamp := time.Now().Format("20060102H15")
 
-	for _, name := range agentNames {
+	// Gather agent names in deterministic order.
+	names := make([]string, 0, len(agentArgs))
+	for name := range agentArgs {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	for _, name := range names {
 		word := randomWord()
 		branch := fmt.Sprintf("%s-%s-%s-%s-%s", repoDir, username, timestamp, word, name)
 		worktreePath := filepath.Join(absWorktreeBase, branch)
@@ -187,11 +195,11 @@ func randomWord() string {
 	return words3or4[i.Int64()]
 }
 
-// Hardcoded list of agent names to iterate over.
-var agentNames = []string{
-	"codex",
-	"claude",
-	"gemini",
+// Hardcoded map of agent names to CLI args used when invoking commands per agent.
+var agentArgs = map[string][]string{
+	"codex":  {},
+	"claude": {},
+	"gemini": {},
 }
 
 // 3- or 4-letter words used as a short random token in the branch name.
