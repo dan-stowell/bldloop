@@ -305,7 +305,7 @@ func runAgentInDir(agent string, args []string, dir string, prompt string) error
 // Hardcoded map of agent names to CLI args used when invoking commands per agent.
 var agentArgs = map[string][]string{
 	"codex":  {"codex", "exec"},
-	"claude": {"claude", "--print"},
+	"claude": {"claude", "--print", "--output-format", "stream-json", "--verbose"},
 	"gemini": {"gemini", "--prompt"},
 }
 
