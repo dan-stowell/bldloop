@@ -103,14 +103,9 @@ func randomWord() string {
 
 // Hardcoded list of agent names to iterate over.
 var agentNames = []string{
-	"aider",
+	"codex",
 	"claude",
-	"cursor",
-	"github-copilot",
-	"openai-gpt4o",
-	"openai-o3",
-	"tabnine",
-	"windsurf",
+	"gemini",
 }
 
 // 3- or 4-letter words used as a short random token in the branch name.
